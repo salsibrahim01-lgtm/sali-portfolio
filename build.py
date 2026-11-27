@@ -80,8 +80,19 @@ BRANDS = [
  dict(name="By Salie", kind="shop", label="Substack", line="Where I write about building brands.", link=("https://bysalie.substack.com", "Read it"), style="ink"),
 ]
 
+LOADER_HEAD = """<script>(() => { const d = document.documentElement; d.classList.add('js'); const q = new URLSearchParams(location.search).get('loader'); let seen = null; try { seen = sessionStorage.getItem('sali-loaded'); } catch (e) {} if (q === 'off' || (seen && !q)) return; d.classList.add('is-loading'); d.dataset.loader = ['wave', 'doors', 'sun'].includes(q) ? q : 'wave'; })();</script>"""
+
+LOADER = """<div class="loader">
+<span class="visually-hidden" role="status">Loading the site</span>
+<div class="loader__take loader--wave"><div class="lw__pic"><span class="lw__dots"></span><img src="img/sali-wave.jpg" alt="" width="800" height="800"></div><p class="loader__count"><span data-count>0</span>%</p><p class="lw__line" data-lines="Warming up the sun|Fixing my hair|Ok, waving you in">Warming up the sun</p></div>
+<div class="loader__take loader--doors"><span class="door door--l"></span><span class="door door--r"></span><div class="doors__text"><p class="doors__big">Hop in.</p><p class="doors__small"><span data-lines="Seatbelt on?|Windows down.|Let us go.">Seatbelt on?</span> <span class="loader__count"><span data-count>0</span>%</span></p></div></div>
+<div class="loader__take loader--sun"><span class="sun"></span><p class="sun__big">Loading main character energy</p><p class="loader__count"><span data-count>0</span>%</p></div>
+<button class="loader__skip" type="button">Skip</button>
+</div>"""
+
 def head(title, desc, depth, noindex=False):
     up = "../" * depth
+    loader_head = LOADER_HEAD if depth == 0 else "<script>document.documentElement.classList.add('js')</script>"
     robots = '<meta name="robots" content="noindex">' if noindex else ""
     return f"""<!doctype html>
 <html lang="en-GB">
@@ -95,7 +106,7 @@ def head(title, desc, depth, noindex=False):
 <meta property="og:description" content="{desc}">
 <meta property="og:image" content="https://sali-ibraheem.vercel.app/img/fw/flip.jpg">
 <link rel="stylesheet" href="{up}style.css">
-<script>document.documentElement.classList.add('js')</script>
+{loader_head}
 </head>
 <body id="top">"""
 
@@ -127,6 +138,36 @@ def footer(depth):
 SCRIPT = r"""<script>
 (() => {
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // preloader: counts up, swaps its excuses, then leaves; once a session
+  const root = document.documentElement;
+  if (root.classList.contains('is-loading')) {
+    const take = document.querySelector('.loader--' + root.dataset.loader);
+    const counts = take.querySelectorAll('[data-count]');
+    const liner = take.querySelector('[data-lines]');
+    const lines = liner ? liner.dataset.lines.split('|') : [];
+    const MIN = reduce ? 500 : 1900, start = performance.now();
+    let loaded = document.readyState === 'complete', gone = false;
+    window.addEventListener('load', () => { loaded = true; });
+    const leave = () => {
+      if (gone) return; gone = true;
+      counts.forEach((c) => { c.textContent = '100'; });
+      root.classList.add('is-leaving');
+      try { sessionStorage.setItem('sali-loaded', '1'); } catch (e) {}
+      setTimeout(() => root.classList.remove('is-loading', 'is-leaving'), reduce ? 220 : 800);
+    };
+    const tick = (now) => {
+      if (gone) return;
+      const t = Math.min(1, (now - start) / MIN);
+      const shown = Math.round(100 * (1 - Math.pow(1 - t, 3)) * (loaded ? 1 : 0.92));
+      counts.forEach((c) => { c.textContent = String(shown); });
+      if (liner && lines.length) liner.textContent = lines[Math.min(lines.length - 1, Math.floor(t * lines.length))];
+      if (t >= 1 && loaded) return leave();
+      if (now - start > 5000) return leave();
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+    document.querySelector('.loader__skip').addEventListener('click', leave);
+  }
   // hero deck: the top photo goes to the back
   const deck = document.querySelector('.deck');
   if (deck) {
@@ -210,6 +251,7 @@ def home():
 {link}</li>""")
     tiles = "\n".join(tiles)
     body = f"""{head("Sali Ibraheem, growth and retention marketer", "Growth and retention marketer in London. Creator partnerships, lifecycle email, and brands built from scratch.", 0)}
+{LOADER}
 {nav(0)}
 <main>
 <section class="hero"><div class="container hero__grid">
